@@ -94,7 +94,10 @@ class BreedDetails extends StatelessWidget {
         ? availableTraits.take(4)
         : availableTraits;
     return Scaffold(
-      appBar: AppBar(title: Text(breed.name)),
+      appBar: AppBar(
+        toolbarHeight: 64,
+        title: Text(breed.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -114,12 +117,6 @@ class BreedDetails extends StatelessWidget {
               ),
               const SizedBox(height: 16),
             ],
-            Text(
-              breed.name,
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontFamily: 'serif', fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
             Text(breed.description ?? 'Описание породы недоступно.'),
             const SizedBox(height: 8),
             for (final trait in visibleTraits)
