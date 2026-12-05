@@ -237,4 +237,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a narrow screen keeps controls stable across card states', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = ControlledCatApi();
+    final bytes = File('android/app/src/main/res/mipmap-mdpi/ic_launcher.png')
+        .readAsBytesSync();
+    const name =
+        'Серебристая длинношёрстная порода с особенно длинным названием';
+    final like = find.byKey(const ValueKey('like_button'));
+    final breed = find.byKey(const ValueKey('cat_breed_name'));
+
+    await tester.pumpWidget(KototinderApp(api: api));
+    final initialButton = tester.getRect(like);
+    api.requests.single.completeError(const CatApiException('Нет сети'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(like), initialButton);
+    await tester.tap(find.byKey(const ValueKey('retry_button')));
+    await tester.pump();
+    expect(tester.getRect(like), initialButton);
+
+    await tester.runAsync(() async {
+      api.requests.last.complete(
+        Cat(breed: Breed.fromJson({'name': name}), photo: bytes),
+      );
+      for (
+        var attempt = 0;
+        attempt < 150 && breed.evaluate().isEmpty;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    expect(find.text(name), findsOneWidget);
+    expect(tester.getSize(breed).height, greaterThan(56));
+    expect(tester.getRect(like), initialButton);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(Image)),
+    );
+    await gesture.moveBy(const Offset(38, 0));
+    await gesture.moveBy(const Offset(23, 0));
+    await tester.pump();
+    expect(find.widgetWithText(Chip, 'Лайк'), findsOneWidget);
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+
+    await tester.tap(like);
+    await tester.pump();
+    expect(find.text('Лайки: 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

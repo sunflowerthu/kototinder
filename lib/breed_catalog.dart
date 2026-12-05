@@ -53,16 +53,21 @@ class _BreedCatalogState extends State<BreedCatalog> {
       return LoadFailure(message: error, retry: _loadBreeds);
     }
     if (breeds == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(semanticsLabel: 'Загрузка пород'),
+      );
     }
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       itemCount: breeds.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         final breed = breeds[index];
         return ListTile(
-          title: Text(breed.name),
+          title: Text(
+            breed.name,
+            style: const TextStyle(fontFamily: 'serif', fontSize: 19),
+          ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push<void>(
             MaterialPageRoute(builder: (_) => BreedDetails(breed: breed)),
@@ -95,10 +100,25 @@ class BreedDetails extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             if (photo != null) ...[
-              Image(image: photo, height: 300, fit: BoxFit.contain),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  child: Image(
+                    image: photo,
+                    height: 300,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
               const SizedBox(height: 16),
             ],
-            Text(breed.name, style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              breed.name,
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontFamily: 'serif', fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             Text(breed.description ?? 'Описание породы недоступно.'),
             const SizedBox(height: 8),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
 import 'breed_catalog.dart';
 import 'cat_api.dart';
 import 'load_failure.dart';
@@ -14,7 +15,8 @@ class KototinderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Кототиндер',
-    theme: ThemeData(colorSchemeSeed: const Color(0xff9a412b)),
+    debugShowCheckedModeBanner: false,
+    theme: kototinderTheme,
     home: DiscoveryScreen(api: api),
   );
 }
@@ -112,11 +114,14 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         title: const Text('Кототиндер'),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.only(right: 12),
             child: Semantics(
               key: const ValueKey('like_counter'),
               identifier: 'like_counter',
-              child: Text('Лайки: $_likes'),
+              child: Chip(
+                avatar: const Icon(Icons.favorite_outline, size: 16),
+                label: Text('Лайки: $_likes'),
+              ),
             ),
           ),
         ],
@@ -159,6 +164,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
   Widget _buildDiscovery(Cat? cat, MemoryImage? photo) {
     final ready = cat != null && photo != null;
+    final error = _error;
+    final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, viewport) => Center(
         child: SingleChildScrollView(
@@ -179,69 +186,22 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                     child: AspectRatio(
                       aspectRatio: 0.8,
                       child: Card(
+                        elevation: 0,
+                        color: colors.surfaceContainerHigh,
                         margin: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26),
+                        ),
                         clipBehavior: Clip.antiAlias,
                         child: ready
-                            ? GestureDetector(
-                                onTap: () => _openDetails(cat, photo),
-                                onHorizontalDragUpdate: (event) {
-                                  setState(() => _drag += event.delta.dx);
-                                },
-                                onHorizontalDragCancel: () {
-                                  setState(() => _drag = 0);
-                                },
-                                onHorizontalDragEnd: (event) {
-                                  final distance = _drag;
-                                  if (distance.abs() >= 55) {
-                                    _react(like: distance > 0);
-                                  } else {
-                                    setState(() => _drag = 0);
-                                  }
-                                },
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    Image(image: photo, fit: BoxFit.cover),
-                                    Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: ColoredBox(
-                                        color: const Color(0xe6201410),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(16),
-                                          child: SizedBox(
-                                            width: double.infinity,
-                                            child: Semantics(
-                                              key: const ValueKey(
-                                                'cat_breed_name',
-                                              ),
-                                              identifier: 'cat_breed_name',
-                                              child: Text(
-                                                cat.breed.name,
-                                                style: const TextStyle(
-                                                  fontSize: 24,
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    if (_drag.abs() > 12)
-                                      Center(
-                                        child: Chip(
-                                          label: Text(
-                                            _drag > 0 ? 'Лайк' : 'Пропуск',
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                            ? _buildPortrait(cat, photo)
+                            : error != null
+                            ? LoadFailure(message: error, retry: _loadCat)
+                            : const Center(
+                                child: CircularProgressIndicator(
+                                  semanticsLabel: 'Загрузка кота',
                                 ),
-                              )
-                            : _error != null
-                            ? LoadFailure(message: _error!, retry: _loadCat)
-                            : const Center(child: CircularProgressIndicator()),
+                              ),
                       ),
                     ),
                   ),
@@ -259,6 +219,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         onPressed: ready ? () => _react(like: false) : null,
                         icon: const Icon(Icons.close),
                         label: const Text('Пропуск'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.secondary,
+                        ),
                       ),
                     ),
                     Semantics(
@@ -276,6 +239,79 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPortrait(Cat cat, MemoryImage photo) {
+    final colors = Theme.of(context).colorScheme;
+    final likes = _drag > 0;
+    return GestureDetector(
+      onTap: () => _openDetails(cat, photo),
+      onHorizontalDragUpdate: (event) {
+        setState(() => _drag += event.delta.dx);
+      },
+      onHorizontalDragCancel: () => setState(() => _drag = 0),
+      onHorizontalDragEnd: (event) {
+        final distance = _drag;
+        if (distance.abs() >= 55) {
+          _react(like: distance > 0);
+        } else {
+          setState(() => _drag = 0);
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSlide(
+            offset: Offset((_drag / 800).clamp(-0.08, 0.08), 0),
+            duration: const Duration(milliseconds: 100),
+            child: Image(image: photo, fit: BoxFit.cover),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x001b2821), Color(0xf21b2821)],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 38, 18, 18),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Semantics(
+                    key: const ValueKey('cat_breed_name'),
+                    identifier: 'cat_breed_name',
+                    child: Text(
+                      cat.breed.name,
+                      style: const TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 28,
+                        height: 1.15,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_drag.abs() > 12)
+            Align(
+              alignment: const Alignment(0, -0.55),
+              child: Chip(
+                backgroundColor: likes
+                    ? colors.primaryContainer
+                    : colors.secondaryContainer,
+                avatar: Icon(likes ? Icons.favorite : Icons.close),
+                label: Text(likes ? 'Лайк' : 'Пропуск'),
+              ),
+            ),
+        ],
       ),
     );
   }
