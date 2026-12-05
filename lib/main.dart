@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'breed_catalog.dart';
 import 'cat_api.dart';
+import 'load_failure.dart';
 
 void main() => runApp(KototinderApp(api: CatApi()));
 
@@ -33,6 +35,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   int _likes = 0;
   bool _loading = false;
   double _drag = 0;
+  int _tab = 0;
+  bool _catalogOpened = false;
 
   @override
   void didChangeDependencies() {
@@ -93,7 +97,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   void _openDetails(Cat cat, MemoryImage photo) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => CatDetails(breed: cat.breed, photo: photo),
+        builder: (_) => BreedDetails(breed: cat.breed, photo: photo),
       ),
     );
   }
@@ -102,31 +106,77 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   Widget build(BuildContext context) {
     final cat = _cat;
     final photo = _photo;
-    final ready = cat != null && photo != null;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Кототиндер'),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Лайки: $_likes'),
+            child: Semantics(
+              key: const ValueKey('like_counter'),
+              identifier: 'like_counter',
+              child: Text('Лайки: $_likes'),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() {
+          _tab = index;
+          if (index == 1) _catalogOpened = true;
+        }),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.pets), label: 'Коты'),
+          Semantics(
+            key: const ValueKey('breeds_tab'),
+            identifier: 'breeds_tab',
+            child: const NavigationDestination(
+              icon: Icon(Icons.list_alt),
+              label: 'Породы',
+            ),
           ),
         ],
       ),
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, viewport) => Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: ((viewport.maxHeight - 108) * 0.8)
-                      .clamp(200.0, 440.0)
-                      .toDouble(),
-                ),
-                child: Column(
-                  children: [
-                    AspectRatio(
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            TickerMode(enabled: _tab == 0, child: _buildDiscovery(cat, photo)),
+            if (_catalogOpened)
+              TickerMode(
+                enabled: _tab == 1,
+                child: BreedCatalog(api: widget.api),
+              )
+            else
+              const SizedBox.shrink(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDiscovery(Cat? cat, MemoryImage? photo) {
+    final ready = cat != null && photo != null;
+    return LayoutBuilder(
+      builder: (context, viewport) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: ((viewport.maxHeight - 108) * 0.8)
+                        .clamp(200.0, 440.0)
+                        .toDouble(),
+                  ),
+                  child: Semantics(
+                    key: ready ? const ValueKey('cat_card') : null,
+                    identifier: ready ? 'cat_card' : null,
+                    child: AspectRatio(
                       aspectRatio: 0.8,
                       child: Card(
                         margin: EdgeInsets.zero,
@@ -160,12 +210,18 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                                           padding: const EdgeInsets.all(16),
                                           child: SizedBox(
                                             width: double.infinity,
-                                            child: Text(
-                                              cat.breed.name,
-                                              style: const TextStyle(
-                                                fontSize: 24,
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w700,
+                                            child: Semantics(
+                                              key: const ValueKey(
+                                                'cat_breed_name',
+                                              ),
+                                              identifier: 'cat_breed_name',
+                                              child: Text(
+                                                cat.breed.name,
+                                                style: const TextStyle(
+                                                  fontSize: 24,
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -184,85 +240,43 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                                 ),
                               )
                             : _error != null
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _error!,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      FilledButton(
-                                        onPressed: _loadCat,
-                                        child: const Text('Повторить'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
+                            ? LoadFailure(message: _error!, retry: _loadCat)
                             : const Center(child: CircularProgressIndicator()),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: ready ? () => _react(like: false) : null,
-                          icon: const Icon(Icons.close),
-                          label: const Text('Пропуск'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: ready ? () => _react(like: true) : null,
-                          icon: const Icon(Icons.favorite),
-                          label: const Text('Лайк'),
-                        ),
-                      ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Semantics(
+                      key: const ValueKey('dislike_button'),
+                      identifier: 'dislike_button',
+                      child: OutlinedButton.icon(
+                        onPressed: ready ? () => _react(like: false) : null,
+                        icon: const Icon(Icons.close),
+                        label: const Text('Пропуск'),
+                      ),
+                    ),
+                    Semantics(
+                      key: const ValueKey('like_button'),
+                      identifier: 'like_button',
+                      child: FilledButton.icon(
+                        onPressed: ready ? () => _react(like: true) : null,
+                        icon: const Icon(Icons.favorite),
+                        label: const Text('Лайк'),
+                      ),
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
         ),
       ),
     );
   }
-}
-
-class CatDetails extends StatelessWidget {
-  const CatDetails({super.key, required this.breed, required this.photo});
-
-  final Breed breed;
-  final MemoryImage photo;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(breed.name)),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Image(image: photo, height: 300, fit: BoxFit.contain),
-          const SizedBox(height: 16),
-          Text(breed.name, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          Text(breed.description ?? 'Описание породы недоступно.'),
-          const SizedBox(height: 8),
-          for (final trait in breed.traits.entries)
-            if (trait.value != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(trait.key),
-                subtitle: Text(trait.value!),
-              ),
-        ],
-      ),
-    ),
-  );
 }

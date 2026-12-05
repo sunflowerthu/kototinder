@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -49,6 +50,7 @@ class CatApiException implements Exception {
 class CatApi {
   CatApi({
     http.Client? client,
+    this.timeout = const Duration(seconds: 10),
     this.apiKey = const String.fromEnvironment('CAT_API_KEY'),
     this.baseUrl = const String.fromEnvironment(
       'CAT_API_BASE_URL',
@@ -59,20 +61,45 @@ class CatApi {
   final http.Client _client;
   final String apiKey;
   final String baseUrl;
-  static const timeout = Duration(seconds: 10);
+  final Duration timeout;
 
-  Future<Cat> nextCat() async {
+  Uri? _apiUri(String path) {
     final base = baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    final response = await _get(
-      Uri.tryParse('$base/images/search?has_breeds=1'),
-      api: true,
+    return Uri.tryParse('$base/$path');
+  }
+
+  Future<List<Breed>> fetchBreeds() async {
+    final uri = _apiUri('breeds');
+    if (apiKey.isEmpty && uri?.host == 'api.thecatapi.com') {
+      throw const CatApiException('Для каталога укажите ключ TheCatAPI.');
+    }
+    final items = await _apiJson(uri);
+    if (items is! List || items.isEmpty) {
+      throw const CatApiException('Сервис не вернул список пород.');
+    }
+    return List.unmodifiable(
+      items.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const CatApiException(
+            'Сервис вернул некорректный список пород.',
+          );
+        }
+        return Breed.fromJson(item);
+      }),
     );
-    final Object? items;
+  }
+
+  Future<Object?> _apiJson(Uri? uri) async {
+    final response = await _get(uri, api: true);
     try {
-      items = jsonDecode(utf8.decode(response.bodyBytes));
+      return jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
       throw const CatApiException('Сервис вернул некорректный ответ.');
     }
+  }
+
+  Future<Cat> nextCat() async {
+    final items = await _apiJson(_apiUri('images/search?has_breeds=1'));
     if (items is! List ||
         items.isEmpty ||
         items.first is! Map<String, dynamic>) {
@@ -100,7 +127,12 @@ class CatApi {
         api ? 'Укажите HTTPS-адрес API.' : 'Ссылка на фотографию недоступна.',
       );
     }
-    final request = http.Request('GET', uri)..followRedirects = false;
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      'GET',
+      uri,
+      abortTrigger: abort.future,
+    )..followRedirects = false;
     if (api && apiKey.isNotEmpty) request.headers['x-api-key'] = apiKey;
 
     final http.Response response;
@@ -108,10 +140,20 @@ class CatApi {
       response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(timeout);
+          .timeout(
+            timeout,
+            onTimeout: () {
+              abort.complete();
+              throw TimeoutException("TheCatAPI request timed out");
+            },
+          );
     } on TimeoutException {
       throw const CatApiException(
         'Сервис долго не отвечает. Попробуйте снова.',
+      );
+    } on TlsException {
+      throw const CatApiException(
+        'Не удалось проверить защищённое соединение.',
       );
     } on http.ClientException {
       throw const CatApiException(
@@ -141,7 +183,7 @@ String? _text(Object? value, [String unit = '']) {
 }
 
 String _requiredText(Object? value, String message) {
-  final text = _text(value);
+  final text = value is String ? _text(value) : null;
   if (text == null) throw CatApiException(message);
   return text;
 }
